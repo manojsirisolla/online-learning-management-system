@@ -1,0 +1,16 @@
+<h2>Assignment Upload</h2>
+<input id="file" type="file" accept=".pdf">
+<button id="check">Check file</button>
+<p id="result"></p>
+
+<script>
+  document.querySelector("#check").onclick = () => {
+    const file = document.querySelector("#file").files[0];
+    const valid = file && /\.pdf$/i.test(file.name) &&
+      file.size <= 5 * 1024 * 1024;
+
+    document.querySelector("#result").textContent = valid
+      ? "PDF accepted."
+      : "Select a PDF of 5 MB or less.";
+  };
+</script>
