@@ -7,6 +7,7 @@
 <script>
   const answer = document.querySelector("#answer");
   const message = document.querySelector("#message");
+  answer.value = localStorage.getItem("lms-exam-answer") ?? "";
 
   document.querySelector("#submit").onclick = () => {
     if (!answer.value.trim()) {
@@ -14,5 +15,6 @@
       return;
     }
     message.textContent = "Exam submitted.";
+    localStorage.setItem("lms-exam-answer", answer.value);
   };
 </script>
