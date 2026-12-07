@@ -1,0 +1,18 @@
+<h2>Online Examination</h2>
+<label for="answer">What does HTML stand for?</label>
+<textarea id="answer"></textarea>
+<button id="submit">Submit exam</button>
+<p id="message"></p>
+
+<script>
+  const answer = document.querySelector("#answer");
+  const message = document.querySelector("#message");
+
+  document.querySelector("#submit").onclick = () => {
+    if (!answer.value.trim()) {
+      message.textContent = "Enter an answer first.";
+      return;
+    }
+    message.textContent = "Exam submitted.";
+  };
+</script>
