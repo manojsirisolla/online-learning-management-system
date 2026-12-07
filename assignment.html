@@ -1,16 +1,164 @@
-<h2>Assignment Upload</h2>
-<input id="file" type="file" accept=".pdf">
-<button id="check">Check file</button>
-<p id="result"></p>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assignment Upload and Reminders</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 680px; margin: 40px auto; padding: 0 18px; color: #202124; }
+    main { border: 1px solid #ddd; border-radius: 12px; padding: 22px; }
+    label { display: block; margin: 16px 0 6px; font-weight: 600; }
+    input, select, button { font: inherit; padding: 10px; }
+    input[type="datetime-local"], select { width: 100%; box-sizing: border-box; }
+    button { margin: 14px 8px 0 0; cursor: pointer; border: 0; border-radius: 6px; background: #2457c5; color: white; }
+    button.secondary { background: #555; }
+    #result, #reminderStatus { margin-top: 14px; padding: 10px; border-radius: 6px; background: #f2f5fa; }
+    #reminderStatus[role="alert"] { background: #fff2d6; border: 1px solid #e4bd62; }
+    .note { color: #555; font-size: 0.92rem; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Assignment Upload</h1>
+    <label for="file">Choose assignment PDF</label>
+    <input id="file" type="file" accept=".pdf,application/pdf">
+    <button id="check" type="button">Check file</button>
+    <p id="result" aria-live="polite">Choose a PDF file up to 5 MB.</p>
 
-<script>
-  document.querySelector("#check").onclick = () => {
-    const file = document.querySelector("#file").files[0];
-    const valid = file && /\.pdf$/i.test(file.name) &&
-      file.size <= 5 * 1024 * 1024;
+    <hr>
+    <h2>Assignment due-date reminder</h2>
+    <p class="note">Set a reminder before your assignment deadline. This browser-only demo stores the reminder on this device. Keep this page open until the reminder appears.</p>
 
-    document.querySelector("#result").textContent = valid
-      ? "PDF accepted."
-      : "Select a PDF of 5 MB or less.";
-  };
-</script>
+    <form id="reminderForm">
+      <label for="dueAt">Assignment due date and time</label>
+      <input id="dueAt" type="datetime-local" required>
+
+      <label for="leadTime">Remind me before</label>
+      <select id="leadTime">
+        <option value="15">15 minutes</option>
+        <option value="60" selected>1 hour</option>
+        <option value="1440">1 day</option>
+      </select>
+
+      <button type="submit">Save reminder</button>
+      <button class="secondary" id="clearReminder" type="button">Clear reminder</button>
+    </form>
+
+    <p id="reminderStatus" aria-live="polite">No reminder is currently set.</p>
+  </main>
+
+  <script>
+    const reminderStorageKey = "lms.assignmentReminder.v1";
+    let reminderTimer = null;
+
+    document.querySelector("#check").addEventListener("click", () => {
+      const file = document.querySelector("#file").files[0];
+      const valid = file && /\.pdf$/i.test(file.name) &&
+        (file.type === "application/pdf" || file.type === "") &&
+        file.size <= 5 * 1024 * 1024;
+
+      document.querySelector("#result").textContent = valid
+        ? "PDF accepted."
+        : "Select a PDF of 5 MB or less.";
+    });
+
+    const dueAtInput = document.querySelector("#dueAt");
+    const leadTimeInput = document.querySelector("#leadTime");
+    const reminderStatus = document.querySelector("#reminderStatus");
+
+    function showReminder(message) {
+      reminderStatus.textContent = message;
+      reminderStatus.setAttribute("role", "alert");
+    }
+
+    function scheduleReminder(reminder) {
+      if (reminderTimer) window.clearTimeout(reminderTimer);
+
+      if (reminder.sent) {
+        reminderStatus.textContent = "Reminder already delivered for this assignment.";
+        reminderStatus.removeAttribute("role");
+        return;
+      }
+
+      const delay = reminder.remindAt - Date.now();
+      if (delay <= 0) {
+        deliverReminder(reminder);
+        return;
+      }
+
+      reminderStatus.textContent =
+        "Reminder saved for " + new Date(reminder.remindAt).toLocaleString() +
+        ". Keep this page open.";
+      reminderStatus.removeAttribute("role");
+      reminderTimer = window.setTimeout(() => deliverReminder(reminder), delay);
+    }
+
+    function deliverReminder(reminder) {
+      const saved = JSON.parse(localStorage.getItem(reminderStorageKey) || "null");
+      if (!saved || saved.id !== reminder.id || saved.sent) return;
+
+      saved.sent = true;
+      localStorage.setItem(reminderStorageKey, JSON.stringify(saved));
+
+      const message = "Your assignment is due " +
+        new Date(saved.dueAt).toLocaleString() + ". Please submit it on time.";
+      showReminder(message);
+
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification("Assignment reminder", { body: message });
+      }
+    }
+
+    document.querySelector("#reminderForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const dueAt = new Date(dueAtInput.value).getTime();
+      const leadMinutes = Number(leadTimeInput.value);
+
+      if (!dueAtInput.value || !Number.isFinite(dueAt) || dueAt <= Date.now()) {
+        showReminder("Please choose a valid future assignment deadline.");
+        return;
+      }
+
+      const reminder = {
+        id: String(dueAt) + "-" + String(leadMinutes),
+        dueAt,
+        remindAt: dueAt - leadMinutes * 60 * 1000,
+        leadMinutes,
+        sent: false
+      };
+
+      localStorage.setItem(reminderStorageKey, JSON.stringify(reminder));
+
+      if ("Notification" in window && Notification.permission === "default") {
+        try {
+          await Notification.requestPermission();
+        } catch (error) {
+          // In-page reminders still work when browser notifications are unavailable.
+        }
+      }
+
+      scheduleReminder(reminder);
+    });
+
+    document.querySelector("#clearReminder").addEventListener("click", () => {
+      if (reminderTimer) window.clearTimeout(reminderTimer);
+      reminderTimer = null;
+      localStorage.removeItem(reminderStorageKey);
+      reminderStatus.textContent = "Reminder cleared.";
+      reminderStatus.removeAttribute("role");
+    });
+
+    // Restore a saved reminder when the page is reopened.
+    try {
+      const savedReminder = JSON.parse(localStorage.getItem(reminderStorageKey) || "null");
+      if (savedReminder && Number.isFinite(savedReminder.remindAt)) {
+        scheduleReminder(savedReminder);
+      }
+    } catch (error) {
+      localStorage.removeItem(reminderStorageKey);
+      reminderStatus.textContent = "Saved reminder data was invalid and has been cleared.";
+    }
+  </script>
+</body>
+</html>
